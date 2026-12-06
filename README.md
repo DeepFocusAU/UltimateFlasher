@@ -12,6 +12,12 @@ It replaces my earlier TinyFlasher.
 |---|---|
 | ![Assembled strobe](docs/media/assembled-strobe.jpg) | ![PCB](docs/media/pcb.jpg) |
 
+## 3D model
+
+![Flasher Ultimate CAD model](docs/media/cad.gif)
+
+The housing assembly (tube, piezo switch, battery, end lenses and LED slug) is in [`cad/Flasher_Ultimate.step`](cad/Flasher_Ultimate.step). It's a STEP file, so it opens in Fusion, FreeCAD, SolidWorks, Onshape and most other CAD tools.
+
 ---
 
 ## What's on the board
@@ -126,7 +132,8 @@ Charge it by putting 5 V USB on the charge pins.
 ## Repository layout
 
 ```
-docs/media/ Photos and demo video
+cad/        STEP model of the housing assembly
+docs/media/ Photos, demo video and CAD turntable GIF
 firmware/   PlatformIO project for the ATtiny412 (to be added)
 hardware/   Schematic, PCB, Gerbers, BOM and pick-and-place files (to be added)
 ```
