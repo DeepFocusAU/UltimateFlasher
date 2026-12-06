@@ -1,0 +1,239 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>UltimateFlasher simulator</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: a bench instrument for a dive strobe — exact, calm, numbers you can trust.
+   IDEA: the strobe itself in its housing, flashing at the real firmware tick rate.
+   PICTURE: two XM-L domes in a dark water panel, with a 40-tick timing strip under them.
+   COLOUR+TYPE: deep sea teal field, strobe white, coral for limits; Inter Tight + Inter.
+   LAYOUT: strobe + controls first, then the battery estimate with its curve, then the maths. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f7f7,#071a20);--ink:light-dark(#0f2228,#e4eef0);--mute:light-dark(#4d6268,#9ab2b8);--line:light-dark(#d3e0e2,#1d3a42);--card:light-dark(#ffffff,#0c252d);--sea:#06313d;--sea2:#0a4655;--hot:#ff6f59;--ok:#2fa58a;--a:#ffffff;--b:#cfe9ff}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2{font-family:"Inter Tight",Inter,sans-serif;line-height:1.08;text-wrap:balance;margin:0}
+h1{font-size:clamp(30px,4.4vw,46px)}h2{font-size:clamp(24px,3vw,32px)}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+.mute{color:var(--mute)}.small{font-size:13px}
+button,select,input{font:inherit;font-size:16px;color:inherit}
+button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--card);cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid var(--ok);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:clamp(18px,3vw,40px);align-items:start;margin-top:18px}
+.tank{background:radial-gradient(120% 90% at 50% 0%,var(--sea2),var(--sea) 70%);border-radius:18px;padding:18px;color:#e9f6f8;position:relative;overflow:hidden}
+.leds{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+.led{text-align:center}
+.dome{width:min(150px,32vw);aspect-ratio:1;margin:8px auto 6px;border-radius:50%;background:radial-gradient(circle at 50% 45%,#3d5a62,#15323a 70%);box-shadow:inset 0 -8px 18px #0007,0 0 0 6px #0c2a33,0 0 0 8px #335a64;position:relative}
+.dome::after{content:"";position:absolute;inset:30%;border-radius:4px;background:#e9e2c8;opacity:.55}
+.led.on .dome{background:radial-gradient(circle at 50% 45%,#fff 0 35%,#e9f7ff 55%,#a9d7ec 80%);box-shadow:0 0 40px 18px #ffffffcc,0 0 120px 50px #bfe8ff77,0 0 0 6px #0c2a33,0 0 0 8px #7fb5c2}
+.led b{font-family:"Inter Tight";font-size:18px}.led span{display:block;font-size:13px;color:#a9c9d0}
+.strip{margin-top:14px;display:grid;gap:4px}
+.row{display:grid;grid-template-columns:22px repeat(40,minmax(0,1fr));gap:2px;align-items:center;font-size:12px;color:#a9c9d0}
+.c{height:14px;border-radius:2px;background:#ffffff14}.c.f{background:#fff}.c.p{outline:2px solid var(--hot);outline-offset:0}
+.state{display:flex;flex-wrap:wrap;gap:8px 18px;margin-top:12px;font-size:14px;color:#cfe3e7}
+.state b{color:#fff;font-variant-numeric:tabular-nums}
+.ctl{display:grid;gap:14px}
+.press{width:100%;min-height:64px;font-weight:600;font-size:18px;background:var(--sea);color:#fff;border:0}
+.press:active{transform:translateY(1px);background:var(--sea2)}
+.seg{display:flex;flex-wrap:wrap;gap:6px}.seg button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.msg{min-height:3.2em;font-size:15px;padding:10px 12px;border-left:3px solid var(--ok);background:var(--card)}
+.defs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.defs label{font-size:13px;color:var(--mute)}.defs input{width:100%;min-height:44px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--card)}
+.err{color:var(--hot);font-size:14px;min-height:1.2em}
+@media(max-width:820px){.top{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band"><div class="wrap">
+  <h1>UltimateFlasher: flash pattern and 21700 run time</h1>
+  <p class="mute" style="margin:8px 0 0;max-width:70ch">Runs the same tick logic as <code>src/main.cpp</code>: a 15.625 ms RTC tick, LED A every 8 ticks, LED B every 20, double press to toggle, 10-minute auto-off.</p>
+  <div class="top">
+    <div class="tank" aria-label="Strobe simulation">
+      <div class="leds">
+        <div class="led" id="ledA"><div class="dome"></div><b>LED A</b><span id="ra">16 ms flash every 125 ms</span></div>
+        <div class="led" id="ledB"><div class="dome"></div><b>LED B</b><span id="rb">16 ms flash every 312 ms</span></div>
+      </div>
+      <div class="strip" id="strip"></div>
+      <div class="state">
+        <span>State <b id="st">Off</b></span><span>Tick <b id="tk">0</b></span><span>Auto-off in <b id="ao">10:00</b></span><span>Speed <b id="sp">1×</b></span>
+      </div>
+    </div>
+    <div class="ctl">
+      <button class="press" id="press">Piezo press</button>
+      <div class="msg" id="msg">Press twice within 0.6 s to start. A single press is ignored.</div>
+      <div><div class="small mute" style="margin-bottom:6px">Playback speed (slow it down to see each tick)</div>
+        <div class="seg" id="speed"><button data-s="1" aria-pressed="true">1×</button><button data-s="0.25" aria-pressed="false">¼×</button><button data-s="0.05" aria-pressed="false">1/20×</button><button data-s="60" aria-pressed="false">60× (test auto-off)</button></div></div>
+      <div><div class="small mute" style="margin-bottom:6px">Firmware settings (ticks of 15.625 ms)</div>
+        <div class="defs">
+          <label>FLASH_TICKS<input id="dF" type="number" min="1" max="32" value="1" inputmode="numeric"></label>
+          <label>PERIOD_A<input id="dA" type="number" min="2" max="255" value="8" inputmode="numeric"></label>
+          <label>PERIOD_B<input id="dB" type="number" min="2" max="255" value="20" inputmode="numeric"></label>
+        </div>
+        <div class="err" id="err"></div>
+        <button id="copy" style="width:100%">Copy #define lines for main.cpp</button>
+      </div>
+    </div>
+  </div>
+</div></section>
+
+<style>
+.bat{background:var(--card);border-block:1px solid var(--line)}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.5fr);gap:clamp(18px,3vw,40px);margin-top:18px}
+.big{font-family:"Inter Tight";font-size:clamp(56px,9vw,96px);line-height:1;font-variant-numeric:tabular-nums}
+.big small{font-size:.35em;font-weight:600;margin-left:6px}
+.inputs{display:grid;gap:12px;margin-top:16px}
+.inputs label{display:grid;gap:4px;font-size:14px;color:var(--mute)}
+.inputs select,.inputs input{min-height:44px;padding:6px 10px;border:1px solid var(--line);border-radius:8px;background:var(--bg)}
+table{border-collapse:collapse;width:100%;font-size:15px}
+td,th{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+td:first-child,th:first-child{text-align:left;white-space:normal}
+th{font-weight:600;color:var(--mute);font-size:13px}
+.warn{color:var(--hot);font-weight:600}
+.fig{position:relative;min-height:300px}.fig>svg{position:absolute;inset:0;width:100%;height:100%}
+@media(max-width:820px){.grid2{grid-template-columns:minmax(0,1fr)}}
+</style>
+<section class="band bat"><div class="wrap">
+  <h2 id="headline">About 6.5 hours of flashing on one 21700</h2>
+  <div class="grid2">
+    <div>
+      <div class="big" id="hrs">–<small>h</small></div>
+      <div class="mute" id="sub">total flashing time to the 3.1 V cut-off</div>
+      <div class="inputs">
+        <label>21700 cell<select id="cell">
+          <option value="5000|0.020">Samsung 50E — 5000 mAh</option>
+          <option value="4500|0.013">Molicel P45B — 4500 mAh</option>
+          <option value="4200|0.012" selected>Molicel P42A — 4200 mAh</option>
+          <option value="4000|0.018">Samsung 40T — 4000 mAh</option>
+          <option value="custom">Custom…</option></select></label>
+        <label id="capL" hidden>Capacity (mAh)<input id="cap" type="number" value="4200" min="500" max="7000" inputmode="numeric"></label>
+        <label>Cell temperature<select id="temp"><option value="1" selected>Warm water (20 °C+)</option><option value="0.9">Cool water (~15 °C)</option><option value="0.8">Cold water (~10 °C)</option></select></label>
+      </div>
+    </div>
+    <div>
+      <div class="fig" id="fig"><svg id="chart" role="img" aria-label="Average current and cell voltage over the run"></svg></div>
+      <table style="margin-top:12px"><thead><tr><th>Cell at rest</th><th>Peak per LED</th><th>Average draw</th></tr></thead><tbody id="tbl"></tbody></table>
+    </div>
+  </div>
+</div></section>
+
+<style>.notes{max-width:78ch}.notes li{margin:6px 0}</style>
+<section class="band"><div class="wrap notes">
+  <h2>How the estimate works</h2>
+  <ul>
+    <li><b>Duty from the code.</b> Over one 40-tick cycle (625 ms), LED A is lit for 5 ticks and LED B for 2. They overlap on tick 0, so the cell sees both at once for 1 tick. With the defaults that is 12.5 % + 5 % duty.</li>
+    <li><b>Current is not fixed.</b> The LEDs are switched straight across the cell by the AO3400A MOSFETs, with no driver. Each LED is modelled as 2.75 V + 0.18 Ω (Cree XM-L curve), in series with about 60 mΩ of MOSFET and wiring, plus the cell's internal resistance. So the current falls as the cell drains: about 5 A per LED on a full cell and about 2 A near cut-off.</li>
+    <li><b>Cut-off.</b> The firmware stops below 3.1 V, measured between flashes, so nearly the whole capacity is usable. The voltage curve is a typical 21700 NMC discharge curve.</li>
+    <li><b>Auto-off.</b> Each run stops after 10 minutes, so the hours shown are total flashing time across restarts (one 10-minute run uses about 2–3 % of the cell). Sleep current is under 1 µA and doesn't count.</li>
+    <li><b>Cold water</b> cuts usable capacity. The temperature setting scales capacity by 90 % or 80 %.</li>
+    <li class="mute small">Model figures, not measured on the board. Expect ±20 %. The 32 kHz timing oscillator is also only accurate to a few percent.</li>
+  </ul>
+</div></section>
+
+<script>
+{
+const TICK=15.625, WIN=40, DEB=6, LOCK=40, AUTO=38400;
+const $=id=>document.getElementById(id);
+let F=1,PA=8,PB=20, run=false, deb=0, win=0, lock=0, ca=0, cb=0, on=0, tick=0, speed=1, acc=0, last=performance.now(), out=0;
+const strip=$('strip');
+function buildStrip(){
+  const n=Math.min(Math.max(lcm(PA,PB),PA,PB),40);
+  let h='';
+  for(const [lab,P] of [['A',PA],['B',PB]]){h+=`<div class="row" style="grid-template-columns:22px repeat(${n},minmax(0,1fr))"><span>${lab}</span>`;for(let i=0;i<n;i++)h+=`<div class="c${i%P<F?' f':''}" data-i="${i}"></div>`;h+='</div>'}
+  strip.innerHTML=h+`<div class="small" style="color:#a9c9d0">${n} ticks = ${(n*TICK).toFixed(0)} ms${lcm(PA,PB)>40?' (pattern repeats every '+lcm(PA,PB)+' ticks)':''}</div>`;
+  $('ra').textContent=`${(F*TICK).toFixed(0)} ms flash every ${(PA*TICK).toFixed(0)} ms (${(1000/(PA*TICK)).toFixed(1)} Hz)`;
+  $('rb').textContent=`${(F*TICK).toFixed(0)} ms flash every ${(PB*TICK).toFixed(0)} ms (${(1000/(PB*TICK)).toFixed(1)} Hz)`;
+}
+function gcd(a,b){return b?gcd(b,a%b):a} function lcm(a,b){return a*b/gcd(a,b)}
+function say(t){$('msg').textContent=t}
+function press(){
+  if(deb||lock){say('Ignored: inside the debounce/lock-out time.');return}
+  deb=DEB;
+  if(win){win=0;lock=LOCK;
+    if(run){run=0;say('Second press: stopped. The switch is locked out for 0.6 s.')}
+    else{run=1;ca=cb=0;on=0;say('Second press: flashing. Both LEDs fire on the first tick.')}}
+  else{win=WIN;say('First press: waiting 0.6 s for a second press.')}
+}
+function step(){
+  tick++; if(deb)deb--; if(win){win--; if(!win&&!run)say('No second press: single press ignored.')} if(lock)lock--;
+  out=0;
+  if(run){ if(ca<F)out|=1; if(cb<F)out|=2;
+    if(++ca>=PA)ca=0; if(++cb>=PB)cb=0;
+    if(++on>=AUTO){run=0;say('10 minutes up: auto-off.')} }
+}
+function frame(now){
+  acc+=(now-last)*speed; last=now;
+  let n=0; while(acc>=TICK&&n<5000){acc-=TICK;step();n++}
+  const visA=speed>4?(run&&out&1):(out&1), visB=speed>4?(run&&out&2):(out&2);
+  $('ledA').classList.toggle('on',!!visA); $('ledB').classList.toggle('on',!!visB);
+  $('st').textContent=run?'Flashing':win?'Waiting for 2nd press':'Off';
+  $('tk').textContent=run?on:0;
+  const left=run?(AUTO-on)*TICK/1000:600; $('ao').textContent=`${Math.floor(left/60)}:${String(Math.floor(left%60)).padStart(2,'0')}`;
+  const cells=strip.querySelectorAll(".c");
+  const n2=cells.length/2, p=run?(on-1)%n2:-1;
+  cells.forEach(c=>c.classList.toggle('p',+c.dataset.i===p));
+  requestAnimationFrame(frame);
+}
+$('press').addEventListener('click',press);
+document.addEventListener('keydown',e=>{if(e.code==='Space'&&e.target===document.body){e.preventDefault();press()}});
+$('speed').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;speed=+b.dataset.s;$('sp').textContent=b.textContent.split(' ')[0];for(const x of $('speed').children)x.setAttribute('aria-pressed',x===b)});
+function readDefs(){
+  const f=+$('dF').value,a=+$('dA').value,b=+$('dB').value; let e='';
+  if(!(f>=1&&a>=2&&b>=2))e='Values must be whole numbers above zero.';
+  else if(f>32)e='static_assert fails: FLASH_TICKS must be ≤ 32 (500 ms limit).';
+  else if(f>=a||f>=b)e='static_assert fails: FLASH_TICKS must be less than both periods, or the LED stays on.';
+  else if(a>255||b>255)e='Periods must fit in a uint8_t (≤ 255).';
+  $('err').textContent=e; if(e)return;
+  F=f;PA=a;PB=b;ca=cb=0;buildStrip();calc();
+}
+for(const id of ['dF','dA','dB'])$(id).addEventListener('input',readDefs);
+$('copy').addEventListener('click',async()=>{const t=`#define FLASH_TICKS          ${F}\n#define PERIOD_A             ${PA}\n#define PERIOD_B             ${PB}`;try{await navigator.clipboard.writeText(t);$('copy').textContent='Copied'}catch(_){$('copy').textContent='Copy blocked: '+t.replace(/\n/g,' · ')}setTimeout(()=>$('copy').textContent='Copy #define lines for main.cpp',2500)});
+
+/* ---- battery model ---- */
+const OCV=[[100,4.18],[90,4.05],[80,3.96],[70,3.88],[60,3.80],[50,3.73],[40,3.67],[30,3.62],[20,3.55],[10,3.45],[5,3.35],[2,3.2],[0,3.0]];
+function ocv(s){for(let i=0;i<OCV.length-1;i++){const[a,va]=OCV[i],[b,vb]=OCV[i+1];if(s<=a&&s>=b)return vb+(va-vb)*(s-b)/(a-b)}return 3}
+const V0=2.75,RD=0.18,RP=0.06,CUT=3.1,SLEEP=5e-6;
+function iled(v,n,rc){return Math.max(0,(v-V0)/(RD+RP+n*rc))}
+function duty(){ // ticks per cycle with A only, B only, both
+  const L=lcm(PA,PB);let a=0,b=0,ab=0;for(let t=0;t<L;t++){const x=t%PA<F,y=t%PB<F;if(x&&y)ab++;else if(x)a++;else if(y)b++}return{L,a,b,ab}}
+function avgI(v,rc){const d=duty();const i1=iled(v,1,rc),i2=iled(v,2,rc);return{avg:((d.a+d.b)*i1+d.ab*2*i2)/d.L+SLEEP,peak:i1}}
+function calc(){
+  const sel=$('cell').value; $('capL').hidden=sel!=='custom';
+  const [capS,rcS]=sel==='custom'?[$('cap').value,'0.018']:sel.split('|');
+  const cap=+capS/1000*(+$('temp').value), rc=+rcS; if(!(cap>0))return;
+  let h=0,pts=[];
+  for(let s=100;s>0;s-=0.5){const v=ocv(s-0.25);if(v<CUT)break;const I=avgI(v,rc).avg;h+=cap*0.005/I;pts.push([h,I,v])}
+  $('hrs').innerHTML=`${h.toFixed(1)}<small>h</small>`;
+  $('headline').textContent=`About ${h.toFixed(1)} hours of flashing on one 21700`;
+  $('sub').textContent=`total flashing time to the 3.1 V cut-off — about ${Math.round(h*6)} ten-minute runs`;
+  $('tbl').innerHTML=[[4.18,'Full (4.18 V)'],[3.7,'Half (3.70 V)'],[3.3,'Near empty (3.30 V)']].map(([v,l])=>{const r=avgI(v,rc);return`<tr><td>${l}</td><td class="${r.peak>3?'warn':''}">${r.peak.toFixed(1)} A${r.peak>3?' *':''}</td><td>${(r.avg*1000).toFixed(0)} mA</td></tr>`}).join('')+`<tr><td colspan="3" class="small mute" style="text-align:left">* Above the XM-L's 3 A continuous rating. The flashes are short, but the LEDs still need good heatsinking.</td></tr>`;
+  window._pts=pts; draw();
+}
+const svg=$('chart');
+function draw(){
+  const pts=window._pts||[];if(!pts.length)return;
+  const W=svg.clientWidth,H=svg.clientHeight,m={l:46,r:46,t:16,b:34},w=W-m.l-m.r,hh=H-m.t-m.b;
+  const T=pts[pts.length-1][0], Imax=Math.ceil(Math.max(...pts.map(p=>p[1]))*10)/10+0.1;
+  const x=t=>m.l+t/T*w, yi=i=>m.t+hh-i/Imax*hh, yv=v=>m.t+hh-(v-3)/(4.2-3)*hh;
+  const narrow=W<520; let g='';
+  for(let k=0;k<=4;k++){const i=Imax*k/4;g+=`<line x1="${m.l}" x2="${W-m.r}" y1="${yi(i)}" y2="${yi(i)}" stroke="var(--line)"/>`;if(!narrow||k%2==0)g+=`<text x="${m.l-6}" y="${yi(i)+4}" text-anchor="end" font-size="12" fill="var(--mute)">${(i*1000).toFixed(0)}</text><text x="${W-m.r+6}" y="${yi(i)+4}" font-size="12" fill="var(--mute)">${(3+1.2*k/4).toFixed(1)} V</text>`}
+  const step=T>12?2:1;for(let t=0;t<=T;t+=step)g+=`<text x="${x(t)}" y="${H-12}" text-anchor="middle" font-size="12" fill="var(--mute)">${t}h</text>`;
+  g+=`<path d="M${pts.map(p=>x(p[0]).toFixed(1)+','+yv(p[2]).toFixed(1)).join('L')}" fill="none" stroke="var(--mute)" stroke-width="1.5" stroke-dasharray="4 4"/>`;
+  g+=`<path d="M${x(0)},${yi(0)}L${pts.map(p=>x(p[0]).toFixed(1)+','+yi(p[1]).toFixed(1)).join('L')}L${x(T)},${yi(0)}Z" fill="var(--ok)" opacity=".18"/><path d="M${pts.map(p=>x(p[0]).toFixed(1)+','+yi(p[1]).toFixed(1)).join('L')}" fill="none" stroke="var(--ok)" stroke-width="2.5"/>`;
+  g+=`<text x="${m.l+8}" y="${m.t+14}" font-size="13" fill="var(--ok)" font-weight="600">${narrow?"Draw, mA":"Average draw (mA)"}</text><text x="${W-m.r-8}" y="${m.t+14}" text-anchor="end" font-size="13" fill="var(--mute)">${narrow?"Volts (dashed)":"Cell voltage (dashed)"}</text>`;
+  svg.innerHTML=g;
+}
+const ro=new ResizeObserver(draw);ro.observe(svg);
+for(const id of ['cell','temp','cap'])$(id).addEventListener('input',calc);
+buildStrip();calc();requestAnimationFrame(frame);
+}
+</script>
+</body>
+</html>

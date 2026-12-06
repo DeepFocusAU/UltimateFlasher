@@ -1,14 +1,14 @@
 # UltimateFlasher
 
-A tiny strobe board for diving. It flashes two Cree XM-L LEDs in patterns from one 21700 cell, charges over USB, and turns on and off with a double press of a piezo switch.
+A tiny strobe board for diving. It flashes two Cree XM-L LEDs in a pattern from one 21700 cell, charges through two salt-water-safe pins on the housing, and turns on and off with a double press of a piezo switch.
 
-It replaces my earlier TinyFlasher.
+It replaces my earlier TinyFlasher. The first boards are built and working.
 
 ![Strobe running](docs/media/demo.gif)
 
-[Full demo video (MP4)](docs/media/demo.mp4)
+[Full demo video (MP4)](docs/media/demo.mp4) · [Flash pattern and battery simulator](https://htmlpreview.github.io/?https://github.com/DeepFocusAU/ultimateflasher/blob/main/docs/simulator.html)
 
-| Assembled strobe | The board (about 14 mm wide) |
+| Assembled strobe | The board (12.45 × 14.5 mm) |
 |---|---|
 | ![Assembled strobe](docs/media/assembled-strobe.jpg) | ![PCB](docs/media/pcb.jpg) |
 
@@ -20,124 +20,143 @@ The housing assembly (tube, piezo switch, battery, end lenses and LED slug) is i
 
 ---
 
-## What's on the board
+## What it does
 
-- **ATtiny412**: the small chip that runs the flash patterns
-- **Two LED driver transistors**: one per XM-L LED (LEDs are driven directly, each flash lasts 500 ms at most)
-- **Single-cell (1S) Li-ion charger**: charges the 18650 from 5 V USB
-- **Charge-pin protection**: the charge pins pass through the housing and sit in salt water, so the board is designed so no battery voltage ever shows up on them ("no bleed-back")
-- **Piezo switch input**: a 2-wire passive piezo button. Double-press to turn on, or to change mode
+| You do | It does |
+|---|---|
+| Press the switch twice, quickly (within about half a second) | Starts flashing |
+| Press it twice again | Stops |
+| Press it once | Nothing. Single knocks are ignored on purpose |
+| Leave it running | Turns itself off after 10 minutes |
+| Run the battery down | Stops, and won't restart, once the cell is below 3.1 V |
 
-## What you need
+**Flash pattern:** LED A gives a 16 ms flash 8 times a second. LED B gives a 16 ms flash about 3 times a second. Both fire together on the first flash.
 
-**To build the light:**
+**Battery life (estimated):** total flashing time on one full cell, added up across the 10-minute runs.
 
-- 1 × UltimateFlasher board (assembled by a PCB assembly service)
-- 1 × 18650 Li-ion cell (protected cell recommended)
-- 2 × Cree XM-L LEDs on star boards (with heatsinking to the housing)
-- 1 × 2-wire piezo switch
-- 2 × charge pins/contacts through the housing bulkhead
+| Cell | Warm water | Cold water (~10 °C) |
+|---|---|---|
+| 21700 Samsung 50E (5000 mAh) | about 8 h | about 6.4 h |
+| 21700 Molicel P45B (4500 mAh) | about 7 h | about 5.6 h |
+| 21700 Molicel P42A (4200 mAh) | about 6.5 h | about 5.2 h |
+
+These are model figures, not measured, so allow ±20 %. The [simulator](https://htmlpreview.github.io/?https://github.com/DeepFocusAU/ultimateflasher/blob/main/docs/simulator.html) shows how they're worked out and lets you try other cells and flash settings. Switched off, it draws only a few µA, so a charged cell keeps for months.
+
+---
+
+## What's in this repository
+
+```
+src/main.cpp        The firmware (the program on the chip)
+platformio.ini      Build and upload settings for PlatformIO
+flash_attiny.bat    Double-click upload helper for Windows
+hardware/           Circuit board: schematic, board, Gerbers, parts list (BOM), placement file (CPL)
+hardware/tools/     Python scripts that generated and checked the board
+docs/               Wiring, ordering, programming and firmware notes, plus the simulator
+docs/media/         Photos, demo video and CAD turntable GIF
+cad/                STEP model of the housing assembly
+```
+
+---
+
+## Step 1: Get the boards made
+
+The board is made and assembled by JLCPCB. You don't need to solder any of the tiny parts yourself.
+
+1. Upload `hardware/UltimateFlasher_Gerbers_JLC.zip` at jlcpcb.com.
+2. Choose 2 layers and **"Panel by JLCPCB" with edge rails**. The board is too small for its own alignment marks.
+3. Turn on assembly (top side only). Upload `hardware/UltimateFlasher_BOM_JLC.csv` and `hardware/UltimateFlasher_CPL_JLC.csv`.
+4. In JLC's preview, check the small parts Q1, Q2, U1 and D1 are turned the right way before you pay.
+
+More detail: [docs/ordering.md](docs/ordering.md).
+
+## Step 2: What else you need
+
+- **A protected 21700 cell.** The board has no short-circuit protection of its own, so the cell must have it.
+- 2 × Cree XM-L LEDs on 16 mm star boards, mounted on something metal to take the heat
+- 1 × 2-wire piezo switch (the kind that pulses to ground)
+- 2 × charge pins through the housing, for a 5 V USB charger
 - Thin silicone wire, solder and a soldering iron
+- **For programming (one time):** an Arduino Nano or clone, a 4.7 kΩ resistor, a 10 µF capacitor and a few jumper wires
 
-**To program it (one time):**
+## Step 3: Program the board (before wiring)
 
-- 1 × Arduino Nano or a Nano clone
-- 1 × 4.7 kΩ resistor
-- 1 × 10 µF capacitor
-- A few jumper wires
-- A PC with VS Code and the PlatformIO extension
+The chip is programmed through one wire, called UPDI. Its pad is on the **bottom** of the board, unlabelled. An Arduino Nano can act as the programmer.
 
----
+**3a. Turn the Nano into a programmer (one time)**
 
-## Step 1: Wire the light
+1. Download **jtag2updi** from <https://github.com/ElTangas/jtag2updi>.
+2. Open `jtag2updi.ino` in the Arduino IDE. Pick **Arduino Nano** as the board, and your COM port. Many clones also need **Processor → ATmega328P (Old Bootloader)**.
+3. Click **Upload**.
+4. Push a **10 µF capacitor into the Nano's RST and GND pins** (the stripe or short leg goes to GND). This stops the Nano resetting itself while it programs.
 
-Solder each wire to the board pad named in the table below. **Check the pad labels on the board's silkscreen (or the schematic in `hardware/`) before soldering.**
+**3b. Connect the Nano to the board.** Leave the battery off. The Nano powers the board.
 
-| Wire from | Goes to board pad |
+| Arduino Nano | UltimateFlasher pad |
 |---|---|
-| 18650 **+** | BAT+ |
-| 18650 **−** | BAT− / GND |
-| LED 1 **+** | LED1+ |
-| LED 1 **−** | LED1− |
-| LED 2 **+** | LED2+ |
-| LED 2 **−** | LED2− |
-| Piezo switch (either wire) | SW |
-| Piezo switch (other wire) | GND |
-| Charge pin **+** (outside) | CHG+ |
-| Charge pin **−** (outside) | CHG− / GND |
-| Programming (Step 2 only) | UPDI, VCC, GND |
+| **D6** → 4.7 kΩ resistor → | **UPDI** (round pad on the bottom) |
+| **5V** | **BAT+** |
+| **GND** | **BAT−** |
 
-> 📝 The pad names above follow the circuit's functions. The exact pad positions will be confirmed against the KiCad files once they are added to `hardware/`.
+**3c. Upload**
 
-**Tips for beginners:**
-
-1. **Leave the battery for last.** Solder everything else first, then connect the battery.
-2. **Get polarity right.** A reversed battery can destroy the board straight away. Red = +, black = −.
-3. **Keep the LED wires short and thick enough.** They carry the most current.
-4. **Seal the charge pins well.** They're the only part exposed to the sea.
-
----
-
-## Step 2: Program the board
-
-The ATtiny412 is programmed through a single wire called **UPDI**. An Arduino Nano can be turned into a UPDI programmer.
-
-### 2a. Turn the Nano into a programmer (one time)
-
-1. Download **jtag2updi**: <https://github.com/ElTangas/jtag2updi>
-2. Open it in the Arduino IDE (open `jtag2updi.ino`, and leave the other files in the same folder).
-3. Pick **Tools → Board → Arduino Nano** and the correct COM port. For many clones you also need **Processor → ATmega328P (Old Bootloader)**.
-4. Click **Upload**. The Nano is now a UPDI programmer.
-5. Plug a **10 µF capacitor between the Nano's RST and GND pins** (the stripe/− leg goes to GND). This stops the Nano resetting itself while it programs.
-
-### 2b. Connect the Nano to the board
-
-**Remove the 18650 first.** The Nano powers the board while it's being programmed.
-
-| Arduino Nano | UltimateFlasher |
-|---|---|
-| **D6** → **4.7 kΩ resistor** → | **UPDI** |
-| **5V** | **VCC** |
-| **GND** | **GND** |
-
-(The UPDI line is pin 6 of the ATtiny412.)
-
-### 2c. Upload the firmware
-
-1. Install **VS Code**, then add the **PlatformIO** extension.
+1. Install **VS Code** and add the **PlatformIO** extension.
 2. Download this repository (green **Code** button → **Download ZIP**) and unzip it.
-3. In VS Code, choose **File → Open Folder** and select the unzipped folder.
-4. Open `platformio.ini` and change `upload_port` to your Nano's COM port (for example `COM5`). You can find it in Windows Device Manager under *Ports*.
-5. Click the **→ (Upload)** arrow on the blue bar at the bottom of the window.
-6. Wait for **SUCCESS**. Unplug the Nano and connect the 18650.
+3. In VS Code, choose **File → Open Folder** and pick the unzipped folder.
+4. Open `platformio.ini` and change `upload_port = COM24` to your Nano's port. Windows lists it in Device Manager under *Ports*.
+5. Click the **→ (Upload)** arrow on the blue bar at the bottom. On Windows you can double-click `flash_attiny.bat` instead (add the COM port after its name if yours isn't COM24).
+6. Wait for **SUCCESS**, then unplug the Nano.
 
-**If it fails:**
+If it fails: `UPDI initialisation failed` usually means a loose D6 wire or resistor, or the capacitor is missing. `Port not found` means the wrong COM port, or the clone needs its CH340 USB driver.
 
-- `UPDI initialisation failed`: check the resistor and the D6 wire, and make sure the 10 µF capacitor is in.
-- `Port not found`: the wrong COM port is set, or the clone needs a CH340 USB driver.
+More detail, including a USB-serial adapter as the programmer: [docs/programming.md](docs/programming.md).
+
+## Step 4: Wire it up
+
+![Wiring diagram](docs/wiring.png)
+
+The pad names are printed on the **bottom** of the board in short form (shown in brackets).
+
+| Pad (silk label) | Connect to | Wire |
+|---|---|---|
+| BAT+ (BAT+) | Cell + | 20–22 AWG |
+| BAT− (BAT-) | Cell − | 20–22 AWG |
+| LEDA+ / LEDA− (A+ / A-) | LED A + / − | 20–22 AWG |
+| LEDB+ / LEDB− (B+ / B-) | LED B + / − | 20–22 AWG |
+| CHG+ / CHG− (C+ / C-) | Charge pins on the housing | 24–26 AWG |
+| PZ+ / PZ− (P+ / P-) | Piezo switch (PZ− is ground) | 24–26 AWG |
+
+**Order of work**
+
+1. Solder the LED, piezo and charge-pin wires.
+2. Connect the cell **last**: BAT− first, then BAT+. Red is +, black is −. A reversed cell can destroy the board.
+3. Test: double-press, and both LEDs should flash. Double-press again to stop.
+4. Test charging: put 5 V on the charge pins and the cell voltage should slowly rise. With the charger unplugged, the pins should read about 0 V. That means the cell can't leak current out into the sea.
+
+**Tips:** keep the battery and LED wires short, because each flash pulls 3–5 A. Mount the LEDs on metal. Seal the charge pins well, because they are the only part in the water.
+
+More detail: [docs/wiring.md](docs/wiring.md).
+
+## Changing the flash pattern
+
+Edit the `#define` lines near the top of `src/main.cpp`, then upload again. All times are in ticks of 15.625 ms:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `FLASH_TICKS` | 1 | Length of each flash (1 = 16 ms) |
+| `PERIOD_A` | 8 | LED A flashes every 8 ticks (125 ms) |
+| `PERIOD_B` | 20 | LED B flashes every 20 ticks (312 ms) |
+
+The [simulator](https://htmlpreview.github.io/?https://github.com/DeepFocusAU/ultimateflasher/blob/main/docs/simulator.html) shows a new pattern and its battery life before you upload. It also gives you the lines to paste in. The code refuses to build any setting that would keep an LED on for more than 500 ms.
 
 ---
 
-## Step 3: Use it
+## More detail
 
-| Action | Result |
-|---|---|
-| Double-press the switch | Turns on / moves to the next flash pattern |
-| *(see firmware for full mode list)* | |
-
-Charge it by putting 5 V USB on the charge pins.
-
----
-
-## Repository layout
-
-```
-cad/        STEP model of the housing assembly
-docs/media/ Photos, demo video and CAD turntable GIF
-firmware/   PlatformIO project for the ATtiny412 (to be added)
-hardware/   Schematic, PCB, Gerbers, BOM and pick-and-place files (to be added)
-```
+- [Hardware design notes](hardware/DESIGN.md): circuit, parts, layout checks
+- [Firmware notes](docs/firmware.md): timing, power use, pin map
+- [Ordering](docs/ordering.md) · [Programming](docs/programming.md) · [Wiring](docs/wiring.md)
 
 ## Licence
 
-To be confirmed by the author.
+Not yet chosen by the author.
