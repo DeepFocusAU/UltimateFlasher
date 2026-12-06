@@ -8,8 +8,6 @@ It replaces my earlier TinyFlasher.
 
 [Full demo video (MP4)](docs/media/demo.mp4)
 
-> ⚠️ **Warning:** bright flashing light can trigger seizures in people with photosensitive epilepsy. Don't point it at people's eyes.
-
 | Assembled strobe | The board (about 14 mm wide) |
 |---|---|
 | ![Assembled strobe](docs/media/assembled-strobe.jpg) | ![PCB](docs/media/pcb.jpg) |
