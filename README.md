@@ -1,6 +1,6 @@
 # UltimateFlasher
 
-A tiny strobe board for diving. It flashes two Cree XM-L LEDs in patterns from one 18650 cell, charges over USB, and turns on and off with a double press of a piezo switch.
+A tiny strobe board for diving. It flashes two Cree XM-L LEDs in patterns from one 21700 cell, charges over USB, and turns on and off with a double press of a piezo switch.
 
 It replaces my earlier TinyFlasher.
 
